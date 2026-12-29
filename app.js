@@ -1,48 +1,101 @@
 import * as pdfjs from './lib/pdf.min.mjs';
+import {zip,list,read,crc32} from './zip.js';
+import {makeKey} from './key.js';
 pdfjs.GlobalWorkerOptions.workerSrc='./lib/pdf.worker.min.mjs';
-const $=i=>document.getElementById(i),show=n=>['pick','work','done'].forEach(x=>$(x).hidden=x!==n);
-const TYPE='application/vnd.openxmlformats-officedocument.presentationml.presentation';
-let file,url,run=0,lock;
-const data=b=>new Promise((ok,no)=>{const r=new FileReader;r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)});
-class Said extends Error{}
-async function convert(src,me){
-  const task=pdfjs.getDocument({data:await src.arrayBuffer(),cMapUrl:'./lib/cmaps/',cMapPacked:true,standardFontDataUrl:'./lib/standard_fonts/',isEvalSupported:false});
-  task.onPassword=()=>{task.destroy();};
-  let doc;try{doc=await task.promise}catch(e){throw new Said(/password|destroyed/i.test(e.name+e.message)?'這份 PDF 有密碼，請先解鎖再選一次。':'這個檔案打不開，請確認它是 PDF。')}
-  const n=doc.numPages,px=n>40?2560:3840,cv=document.createElement('canvas'),cx=cv.getContext('2d',{alpha:false}),out=new PptxGenJS;let SW,SH=7.5;
-  for(let i=1;i<=n;i++){
-    if(me!==run)break;
-    $('st').textContent=`第 ${i} 頁，共 ${n} 頁`;$('pg').value=(i-1)/n;
-    const p=await doc.getPage(i),v1=p.getViewport({scale:1}),k=px/Math.max(v1.width,v1.height),v=p.getViewport({scale:k});
-    if(i===1){SW=SH*v1.width/v1.height;out.defineLayout({name:'pdf',width:SW,height:SH});out.layout='pdf'}
-    cv.width=Math.round(v.width);cv.height=Math.round(v.height);cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
-    await p.render({canvasContext:cx,viewport:v,intent:'print'}).promise;
-    const b=await new Promise(r=>n>40?cv.toBlob(r,'image/jpeg',.94):cv.toBlob(r,'image/png'));if(!b)throw new Said('這台裝置的記憶體不夠，請先關掉其他分頁再試。');
-    const s=out.addSlide();s.background={color:'000000'};
-    const f=Math.min(SW/v1.width,SH/v1.height),w=v1.width*f,h=v1.height*f;
-    s.addImage({data:await data(b),x:(SW-w)/2,y:(SH-h)/2,w,h,altText:`第 ${i} 頁`});
-    if(i===1){const t=document.createElement('canvas');t.width=1200;t.height=Math.round(1200*cv.height/cv.width);t.getContext('2d').drawImage(cv,0,0,t.width,t.height);$('prev').src=t.toDataURL('image/jpeg',.85)}
-    p.cleanup();
-  }
-  cv.width=cv.height=0;await doc.destroy();if(me!==run)return null;
-  $('st').textContent='正在整理簡報檔';$('pg').value=1;
-  return{n,blob:await out.write({outputType:'blob'})};
+const $=i=>document.getElementById(i),show=n=>{['pick','work','done'].forEach(x=>$(x).hidden=x!==n);scrollTo(0,0)};
+const FMT={key:{t:'application/vnd.apple.keynote',n:'Keynote'},pptx:{t:'application/vnd.openxmlformats-officedocument.presentationml.presentation',n:'PowerPoint'},zip:{t:'application/zip',n:'圖片壓縮檔'}};
+class Said extends Error{}class Stop extends Error{}
+let file,url,run=0,lock,job; // job：畫好的頁面，換格式時不用重畫
+const mb=b=>(b/1048576).toFixed(1)+' MB',sec=t=>t<50?'<0.1 秒':t<60000?(t<9950?(t/1000).toFixed(1):Math.round(t/1000))+' 秒':`${Math.floor(t/60000)} 分 ${Math.round(t%60000/1000)} 秒`;
+const tick=()=>new Promise(r=>setTimeout(r)),alive=me=>{if(me!==run)throw new Stop};
+
+// ---- 進度表 ----
+let S,T0,timer,eta;
+function table(fmt,skip){
+  S=[['讀取 PDF','打開檔案，確認頁數與有沒有密碼'],['逐頁畫成圖片','每頁畫成高解析圖，字型與排版不會跑掉'],[`組成 ${FMT[fmt].n} 檔`,fmt==='zip'?'把圖片依頁序收進一個檔案':'每頁放一張圖，置中並保持原比例'],['檢查成品','重新讀一次檔案，確認每一頁都在']].map(([n,d],i)=>({n,d,s:skip&&i<2?'沿用':'等待',t:0}));
+  T0=performance.now();eta=null;$('log').replaceChildren();clearInterval(timer);timer=setInterval(clock,250);bar(0);draw();
 }
-async function start(src){
-  const me=++run;$('err').hidden=true;$('st').textContent='正在讀取';$('pg').value=0;show('work');
+function draw(){$('steps').replaceChildren(...S.map(s=>{const r=document.createElement('tr'),c=[0,1,2].map(()=>r.insertCell()),b=document.createElement('b'),m=document.createElement('small');b.textContent=s.n;m.textContent=s.d;c[0].append(b,m);c[1].textContent=s.s;c[2].textContent=s.t?sec(s.t):'–';r.className=s.s==='等待'?'wait':s.on?'run':'';return r}))}
+function clock(){const n=performance.now();$('el').textContent=n-T0<60000?Math.floor((n-T0)/1000)+' 秒':sec(n-T0);$('eta').textContent=eta===null?'計算中':(e=>e<1500?'快好了':sec(Math.ceil(e/1000)*1000).replace('.0',''))(eta-n);const s=S.find(s=>s.on);if(s){s.t=n-s.a;$('steps').rows[S.indexOf(s)].cells[2].textContent=sec(s.t)}}
+const bar=v=>{$('pg').value=v;$('pc').textContent=Math.round(v*100)+'%'};
+const begin=i=>{const s=S[i];s.on=true;s.a=performance.now();s.s='進行中';$('live').textContent=s.n;draw()},set=(i,t)=>{S[i].s=t;$('steps').rows[i].cells[1].textContent=t},end=(i,t)=>{const s=S[i];s.on=false;s.t=performance.now()-s.a;s.s=t||'完成';draw()};
+
+// ---- 1、2：PDF → 圖片 ----
+const shot=(cv,w,q)=>{const t=document.createElement('canvas'),k=Math.min(1,w/Math.max(cv.width,cv.height));t.width=Math.round(cv.width*k);t.height=Math.round(cv.height*k);const c=t.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(cv,0,0,t.width,t.height);const s=atob(t.toDataURL('image/jpeg',q).split(',')[1]);t.width=t.height=0;return new Blob([Uint8Array.from(s,x=>x.charCodeAt(0))],{type:'image/jpeg'})};
+async function render(src,me){
+  begin(0);const task=pdfjs.getDocument({data:await src.arrayBuffer(),cMapUrl:'./lib/cmaps/',cMapPacked:true,standardFontDataUrl:'./lib/standard_fonts/',isEvalSupported:false});
+  task.onPassword=()=>{task.destroy()};
+  let doc;try{doc=await task.promise}catch(e){throw new Said(/password|destroyed/i.test(e.name+e.message)?'這份 PDF 有密碼，請先解鎖再試一次。':'這個檔案打不開，請確認它是 PDF。')}
+  const cv=document.createElement('canvas');
+  try{
+    alive(me);const n=doc.numPages,big=n>40,px=big?2560:3840,cx=cv.getContext('2d',{alpha:false}),pages=[];let total=0,preview;
+    end(0,`${n} 頁`);bar(.03);begin(1);const t1=performance.now();
+    for(let i=1;i<=n;i++){
+      set(1,`第 ${i}／${n} 頁`);const a=performance.now(),p=await doc.getPage(i),v1=p.getViewport({scale:1}),v=p.getViewport({scale:px/Math.max(v1.width,v1.height)});
+      cv.width=Math.round(v.width);cv.height=Math.round(v.height);cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
+      await p.render({canvasContext:cx,viewport:v,intent:'print'}).promise;alive(me);
+      const blob=await new Promise(r=>big?cv.toBlob(r,'image/jpeg',.94):cv.toBlob(r,'image/png'));if(!blob)throw new Said('這台裝置的記憶體不夠，請先關掉其他分頁再試。');
+      const g={blob,crc:crc32(new Uint8Array(await blob.arrayBuffer())),w:cv.width,h:cv.height,ext:big?'jpg':'png',thumb:shot(cv,356,.8),small:shot(cv,512,.8)};
+      if(i===1)preview=shot(cv,1200,.85);
+      pages.push(g);p.cleanup();alive(me);total+=blob.size;$('sz').textContent=mb(total);
+      const r=$('log').insertRow();[i,`${g.w} × ${g.h}`,mb(blob.size),sec(performance.now()-a)].forEach(x=>r.insertCell().textContent=x);
+      bar(.03+.82*i/n);const now=performance.now();eta=now+(now-t1)/i*(n-i)+n*60+300;
+    }
+    end(1,`${n} 頁完成`);return{pages,preview,total,name:(src.name||'').replace(/\.pdf$/i,'')||'貼上的簡報'};
+  }finally{cv.width=cv.height=0;doc.destroy()}
+}
+// ---- 3：圖片 → 檔案 ----
+async function makePptx(pages,step){
+  const o=new PptxGenJS,H=7.5,W=H*pages[0].w/pages[0].h,c=document.createElement('canvas');c.width=c.height=1;o.defineLayout({name:'pdf',width:W,height:H});o.layout='pdf';
+  // 先用 1 像素的圖排好版，再換成真正的圖，不必把大圖轉成文字
+  pages.forEach((p,i)=>{const s=o.addSlide(),k=Math.min(W/p.w,H/p.h),w=p.w*k,h=p.h*k;s.background={color:'000000'};s.addImage({data:c.toDataURL(p.ext==='png'?'image/png':'image/jpeg'),x:(W-w)/2,y:(H-h)/2,w,h,altText:`第 ${i+1} 頁`})});
+  const b=await o.write({outputType:'blob'}),out=[];let n=0;
+  for(const e of await list(b)){if(e.name.endsWith('/'))continue;if(e.method)throw new Error('pptx');const m=/^ppt\/media\/image-(\d+)-\d+\.\w+$/.exec(e.name);
+    if(m){const p=pages[m[1]-1];out.push({name:e.name,blob:p.blob,crc:p.crc});await step(++n)}else out.push({name:e.name,data:await read(b,e)})}
+  if(n!==pages.length)throw new Error('pptx media');return zip(out,FMT.pptx.t);
+}
+async function build(fmt,me){
+  const{pages,preview,name}=job,n=pages.length,step=async i=>{alive(me);set(2,`第 ${i}／${n} 頁`);bar(.85+.12*i/n);await tick()};
+  begin(2);await tick();
+  const blob=fmt==='key'?await makeKey(pages,preview,step):fmt==='pptx'?await makePptx(pages,step):zip(await(async()=>{const o=[];for(const[i,p]of pages.entries()){await step(i+1);o.push({name:`${name}-${String(i+1).padStart(3,'0')}.${p.ext}`,blob:p.blob,crc:p.crc})}return o})(),FMT.zip.t);
+  alive(me);end(2);$('sz').textContent=mb(blob.size);begin(3);
+  const re={key:/^Index\/Slide-\d+\.iwa$/,pptx:/^ppt\/slides\/slide\d+\.xml$/,zip:/./}[fmt],got=(await list(blob)).filter(e=>re.test(e.name)).length;
+  if(got!==n)throw new Error(`pages ${got}/${n}`);end(3,`${n} 頁都在`);bar(1);return blob;
+}
+// ---- 流程 ----
+const chosen=()=>document.querySelector('[name=fmt]:checked').value;
+async function start(src,fmt=chosen()){
+  const me=++run;$('err').hidden=true;$('sz').textContent=src?'0 MB':mb(job.total);$('wn').textContent=src?`${src.name||'貼上的 PDF'}，${mb(src.size)}`:job.name;if(src)job=null;table(fmt,!src);show('work');
   try{lock=await navigator.wakeLock?.request('screen')}catch{}
   try{
-    const r=await convert(src,me);if(!r||me!==run)return;
-    const name=src.name.replace(/\.pdf$/i,'')+'.pptx';file=new File([r.blob],name,{type:TYPE});if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(file);
-    $('nm').textContent=name;$('inf').textContent=`${r.n} 頁，${(file.size/1048576).toFixed(1)} MB`;
-    for(const a of[$('dl'),$('dl2')]){a.href=url;a.download=name}
-    const can=!!navigator.canShare?.({files:[file]});$('share').hidden=$('dl2').hidden=$('how').hidden=!can;$('dl').hidden=can;show('done');
-  }catch(e){if(me!==run)return;console.error(e);$('err').textContent=e instanceof Said?e.message:'轉換沒有完成，請再試一次。頁數很多時，可以先把 PDF 拆成幾份。';$('err').hidden=false;show('pick')}
-  finally{lock?.release?.();lock=null}
+    if(src){const j=await render(src,me);alive(me);job=j}
+    const blob=await build(fmt,me),took=performance.now()-T0;alive(me);done(blob,fmt,took);
+  }catch(e){if(me!==run)return;console.error(e);fail(e instanceof Said?e.message:job&&fmt==='key'?'Keynote 檔沒有組成功，請改選 PowerPoint 再試一次。':'轉換沒有完成，請再試一次。頁數很多時，可以先把 PDF 拆成幾份。')}
+  finally{if(me===run)clearInterval(timer);lock?.release?.().catch(()=>{});lock=null}
 }
-$('f').onchange=e=>{const s=e.target.files[0];e.target.value='';if(s)start(s)};
-$('stop').onclick=()=>{run++;show('pick')};
-$('again').onclick=()=>{file=null;if(url)URL.revokeObjectURL(url);url=null;show('pick')};
-$('share').onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError'){$('share').hidden=$('dl2').hidden=true;$('dl').hidden=false}}};
-addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();const s=e.dataTransfer.files[0];if(s&&$('work').hidden)start(s)});
+function fail(t){$('err').textContent=t;$('err').hidden=false;show('pick');$('err').scrollIntoView({block:'nearest'})}
+function done(blob,fmt,took){
+  const name=`${job.name}.${fmt}`;file=new File([blob],name,{type:FMT[fmt].t});if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(file);
+  $('prev').src=job.pu??=URL.createObjectURL(job.preview);$('nm').textContent=name;$('inf').textContent=`${job.pages.length} 頁，${mb(file.size)}，花了 ${sec(took)}`;
+  for(const a of[$('dl'),$('dl2')]){a.href=url;a.download=name}
+  const can=matchMedia('(any-pointer:coarse)').matches&&!!navigator.canShare?.({files:[file]});
+  $('share').textContent=fmt==='zip'?'分享圖片':'用 Keynote 打開';$('share').hidden=$('dl2').hidden=!can;$('how').hidden=!can||fmt==='zip';$('dl').hidden=can;
+  Object.keys(FMT).filter(x=>x!==fmt).forEach((x,i)=>{const b=$('alt'+(i+1));b.textContent=`改成 .${x}`;b.onclick=()=>start(null,x)});show('done');
+}
+const take=s=>{if(!$('pick').hidden)start(s)};
+$('f').onchange=e=>{const s=e.target.files[0];e.target.value='';if(s)take(s)};
+// 貼上：長按貼上區，或在電腦按 ⌘V
+addEventListener('paste',e=>{
+  if($('pick').hidden)return;e.preventDefault();const d=e.clipboardData,fs=[...d?.files||[],...[...d?.items||[]].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean)];
+  const s=fs.find(f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name));$('paste').blur();
+  if(s)take(s);else fail(fs.length?'貼上的不是 PDF，請拷貝 PDF 檔再試一次。':'沒有收到 PDF 檔。請在「檔案」App 長按 PDF，選「拷貝」再貼上，或改用下面的按鈕選擇。');
+});
+$('paste').addEventListener('input',()=>$('paste').replaceChildren());
+$('paste').addEventListener('beforeinput',e=>{if(!/^insertFromPaste/.test(e.inputType))e.preventDefault()});
+$('stop').onclick=()=>{run++;clearInterval(timer);show('pick')};
+$('again').onclick=()=>{if(job?.pu)URL.revokeObjectURL(job.pu);job=file=null;if(url)URL.revokeObjectURL(url);url=null;show('pick')};
+$('share').onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError'){$('share').hidden=$('dl2').hidden=$('how').hidden=true;$('dl').hidden=false}}};
+addEventListener('dragover',e=>{e.preventDefault();$('paste').classList.add('on')});addEventListener('dragleave',()=>$('paste').classList.remove('on'));
+addEventListener('drop',e=>{e.preventDefault();$('paste').classList.remove('on');const s=e.dataTransfer.files[0];if(s)take(s)});
+try{const k=localStorage.fmt;if(FMT[k])document.querySelector(`[value=${k}]`).checked=true;document.querySelector('fieldset').onchange=()=>{localStorage.fmt=chosen()}}catch{}
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
