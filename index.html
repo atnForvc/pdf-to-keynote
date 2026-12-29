@@ -43,7 +43,7 @@ table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5}th{font
 th,td{text-align:left;vertical-align:top;padding:11px 10px 11px 0;border-bottom:1px solid var(--ln)}th:last-child,td:last-child{text-align:right;padding-right:0;white-space:nowrap}
 td:nth-child(2){white-space:nowrap}#steps small{display:block;text-wrap:balance;color:var(--sb);font-size:14px}#steps b{font-size:16px}#steps tr.wait{color:var(--sb)}#steps tr.wait b{color:var(--sb);font-weight:400}#steps tr.run td:nth-child(2){color:var(--ac);font-weight:600}
 details{margin-top:16px}summary{cursor:pointer;padding:8px 0}details td,details th{padding-block:6px}
-.how{margin-top:12px}.how+details{margin-top:8px}.end{margin-top:12px;border-top:1px solid var(--ln)}
+.how{margin-top:12px}.end{margin-top:12px;border-top:1px solid var(--ln)}
 .more{display:flex;flex-wrap:wrap;gap:0 26px}
 </style>
 </head>
@@ -75,13 +75,11 @@ details{margin-top:16px}summary{cursor:pointer;padding:8px 0}details td,details 
     <img id="prev" alt="第一頁預覽">
     <p><b id="nm"></b><br><span id="inf"></span></p>
     <a class="go" id="dl">下載簡報</a>
-    <div id="how"><p class="how">下載後，到<span id="fa">「檔案」的「下載項目」</span>點開。</p>
-      <details><summary>從分享選單打開 Keynote</summary><p>先裝一次捷徑，再按分享，往下滑，選「打開簡報」。</p>
-        <div class="more"><a class="txt" id="sc" href="open-in-keynote.shortcut?v=7" download="打開簡報.shortcut">安裝捷徑</a><button class="txt" id="share">分享</button></div></details></div>
+    <p id="how" class="how">下載後，到<span id="fa">「檔案」的「下載項目」</span>點開。</p>
     <div class="more end"><button class="txt" id="alt1"></button><button class="txt" id="alt2"></button><button class="txt" id="again">轉另一份</button></div>
   </section>
 </main>
 <script src="lib/pptxgen.bundle.js"></script>
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>
