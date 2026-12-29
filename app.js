@@ -1,6 +1,6 @@
 import * as pdfjs from './lib/pdf.min.mjs';
-import {zip,list,read,crc32} from './zip.js?v=8';
-import {makeKey} from './key.js?v=8';
+import {zip,list,read,crc32} from './zip.js?v=9';
+import {makeKey} from './key.js?v=9';
 pdfjs.GlobalWorkerOptions.workerSrc='./lib/pdf.worker.min.mjs';
 const $=i=>document.getElementById(i),show=n=>{['pick','work','done'].forEach(x=>$(x).hidden=x!==n);scrollTo(0,0)};
 const FMT={key:{t:'application/x-iwork-keynote-sffkey',n:'Keynote'},pptx:{t:'application/vnd.openxmlformats-officedocument.presentationml.presentation',n:'PowerPoint'},zip:{t:'application/zip',n:'圖片壓縮檔'}};
@@ -97,3 +97,5 @@ addEventListener('dragover',e=>{e.preventDefault();clearTimeout(out);if(!$('zone
 addEventListener('drop',e=>{e.preventDefault();clearTimeout(out);over(false);const s=e.dataTransfer.files[0];if(s)take(s)});
 try{const k=localStorage.fmt;if(FMT[k])document.querySelector(`[value=${k}]`).checked=true;document.querySelector('fieldset').onchange=()=>{localStorage.fmt=chosen()}}catch{}
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
+// 程式載完之前就選好的檔案，也要處理
+if($('f').files[0])$('f').onchange({target:$('f')});
