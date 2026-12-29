@@ -3,7 +3,7 @@ import {zip,list,read,crc32} from './zip.js';
 import {makeKey} from './key.js';
 pdfjs.GlobalWorkerOptions.workerSrc='./lib/pdf.worker.min.mjs';
 const $=i=>document.getElementById(i),show=n=>{['pick','work','done'].forEach(x=>$(x).hidden=x!==n);scrollTo(0,0)};
-const FMT={key:{t:'application/vnd.apple.keynote',n:'Keynote'},pptx:{t:'application/vnd.openxmlformats-officedocument.presentationml.presentation',n:'PowerPoint'},zip:{t:'application/zip',n:'圖片壓縮檔'}};
+const FMT={key:{t:'application/x-iwork-keynote-sffkey',n:'Keynote'},pptx:{t:'application/vnd.openxmlformats-officedocument.presentationml.presentation',n:'PowerPoint'},zip:{t:'application/zip',n:'圖片壓縮檔'}};
 class Said extends Error{}class Stop extends Error{}
 let file,url,run=0,lock,job; // job：畫好的頁面，換格式時不用重畫
 const mb=b=>(b/1048576).toFixed(1)+' MB',sec=t=>t<50?'<0.1 秒':t<60000?(t<9950?(t/1000).toFixed(1):Math.round(t/1000))+' 秒':`${Math.floor(t/60000)} 分 ${Math.round(t%60000/1000)} 秒`;
@@ -77,25 +77,23 @@ function fail(t){$('err').textContent=t;$('err').hidden=false;show('pick');$('er
 function done(blob,fmt,took){
   const name=`${job.name}.${fmt}`;file=new File([blob],name,{type:FMT[fmt].t});if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(file);
   $('prev').src=job.pu??=URL.createObjectURL(job.preview);$('nm').textContent=name;$('inf').textContent=`${job.pages.length} 頁，${mb(file.size)}，花了 ${sec(took)}`;
-  for(const a of[$('dl'),$('dl2')]){a.href=url;a.download=name}
-  const can=matchMedia('(any-pointer:coarse)').matches&&!!navigator.canShare?.({files:[file]});
-  $('share').textContent=fmt==='zip'?'分享圖片':'用 Keynote 打開';$('share').hidden=$('dl2').hidden=!can;$('how').hidden=!can||fmt==='zip';$('dl').hidden=can;
+  $('dl').href=url;$('dl').download=name;$('dl').textContent=fmt==='zip'?'下載圖片':'下載簡報';
+  $('opn').textContent=fmt==='key'?'點這份簡報，就會用 Keynote 打開。':'點這份簡報就能打開。';$('how').hidden=!touch||fmt==='zip';$('share').hidden=!navigator.canShare?.({files:[file]});
   Object.keys(FMT).filter(x=>x!==fmt).forEach((x,i)=>{const b=$('alt'+(i+1));b.textContent=`改成 .${x}`;b.onclick=()=>start(null,x)});show('done');
 }
 const take=s=>{if(!$('pick').hidden)start(s)};
 $('f').onchange=e=>{const s=e.target.files[0];e.target.value='';if(s)take(s)};
-// 貼上：長按貼上區，或在電腦按 ⌘V
+// iPad、iPhone 的 Safari 不會把剪貼簿裡的 PDF 交給網頁（只給圖片），所以只有電腦提供 ⌘V
+const touch=matchMedia('(any-pointer:coarse)').matches,idle=()=>{$('zt').textContent='選擇 PDF';$('zs').textContent=touch?'從「檔案」挑一份\n或把 PDF 拖進來':'點一下挑檔案\n或拖進來，或按 ⌘V 貼上'};idle();
 addEventListener('paste',e=>{
-  if($('pick').hidden)return;e.preventDefault();const d=e.clipboardData,fs=[...d?.files||[],...[...d?.items||[]].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean)];
-  const s=fs.find(f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name));$('paste').blur();
-  if(s)take(s);else fail(fs.length?'貼上的不是 PDF，請拷貝 PDF 檔再試一次。':'沒有收到 PDF 檔。請在「檔案」App 長按 PDF，選「拷貝」再貼上，或改用下面的按鈕選擇。');
+  if($('pick').hidden)return;e.preventDefault();const fs=[...e.clipboardData?.files||[]],s=fs.find(f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name));
+  if(s)take(s);else fail(touch?'iPad 和 iPhone 不讓網頁讀取拷貝的 PDF。請點上面的「選擇 PDF」，或把檔案拖進來。':fs.length?'貼上的不是 PDF，請拷貝 PDF 檔再試一次。':'沒有收到 PDF 檔，請點上面的「選擇 PDF」。');
 });
-$('paste').addEventListener('input',()=>$('paste').replaceChildren());
-$('paste').addEventListener('beforeinput',e=>{if(!/^insertFromPaste/.test(e.inputType))e.preventDefault()});
 $('stop').onclick=()=>{run++;clearInterval(timer);show('pick')};
 $('again').onclick=()=>{if(job?.pu)URL.revokeObjectURL(job.pu);job=file=null;if(url)URL.revokeObjectURL(url);url=null;show('pick')};
-$('share').onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError'){$('share').hidden=$('dl2').hidden=$('how').hidden=true;$('dl').hidden=false}}};
-addEventListener('dragover',e=>{e.preventDefault();$('paste').classList.add('on')});addEventListener('dragleave',()=>$('paste').classList.remove('on'));
-addEventListener('drop',e=>{e.preventDefault();$('paste').classList.remove('on');const s=e.dataTransfer.files[0];if(s)take(s)});
+$('share').onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')$('share').hidden=true}};
+const over=v=>{$('zone').classList.toggle('on',v);if(v){$('zt').textContent='放開就開始轉';$('zs').textContent='一次一份 PDF'}else idle()};let out;
+addEventListener('dragover',e=>{e.preventDefault();clearTimeout(out);if(!$('zone').classList.contains('on'))over(true);out=setTimeout(over,600,false)});
+addEventListener('drop',e=>{e.preventDefault();clearTimeout(out);over(false);const s=e.dataTransfer.files[0];if(s)take(s)});
 try{const k=localStorage.fmt;if(FMT[k])document.querySelector(`[value=${k}]`).checked=true;document.querySelector('fieldset').onchange=()=>{localStorage.fmt=chosen()}}catch{}
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
