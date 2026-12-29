@@ -1,6 +1,6 @@
 import * as pdfjs from './lib/pdf.min.mjs';
-import {zip,list,read,crc32} from './zip.js?v=5';
-import {makeKey} from './key.js?v=5';
+import {zip,list,read,crc32} from './zip.js?v=6';
+import {makeKey} from './key.js?v=6';
 pdfjs.GlobalWorkerOptions.workerSrc='./lib/pdf.worker.min.mjs';
 const $=i=>document.getElementById(i),show=n=>{['pick','work','done'].forEach(x=>$(x).hidden=x!==n);scrollTo(0,0)};
 const FMT={key:{t:'application/x-iwork-keynote-sffkey',n:'Keynote'},pptx:{t:'application/vnd.openxmlformats-officedocument.presentationml.presentation',n:'PowerPoint'},zip:{t:'application/zip',n:'圖片壓縮檔'}};
@@ -78,21 +78,21 @@ function done(blob,fmt,took){
   const name=`${job.name}.${fmt}`;file=new File([blob],name,{type:FMT[fmt].t});if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(file);
   $('prev').src=job.pu??=URL.createObjectURL(job.preview);$('nm').textContent=name;$('inf').textContent=`${job.pages.length} 頁，${mb(file.size)}，花了 ${sec(took)}`;
   $('dl').href=url;$('dl').download=name;$('dl').textContent=fmt==='zip'?'下載圖片':'下載簡報';
-  $('opn').textContent=fmt==='key'?'點這份簡報，就會用 Keynote 打開。':'點這份簡報就能打開。';$('how').hidden=!touch||fmt==='zip';$('share').hidden=!navigator.canShare?.({files:[file]});
+  $('how').hidden=!touch||fmt==='zip';$('share').hidden=!navigator.canShare?.({files:[file]});
   Object.keys(FMT).filter(x=>x!==fmt).forEach((x,i)=>{const b=$('alt'+(i+1));b.textContent=`改成 .${x}`;b.onclick=()=>start(null,x)});show('done');
 }
 const take=s=>{if(!$('pick').hidden)start(s)};
 $('f').onchange=e=>{const s=e.target.files[0];e.target.value='';if(s)take(s)};
 // iPad、iPhone 的 Safari 不會把剪貼簿裡的 PDF 交給網頁（只給圖片），所以只有電腦提供 ⌘V
-const touch=matchMedia('(any-pointer:coarse)').matches,idle=()=>{$('zt').textContent='選擇 PDF';$('zs').textContent=touch?'從「檔案」挑一份\n或把 PDF 拖進來':'點一下挑檔案\n或拖進來，或按 ⌘V 貼上'};idle();
+const touch=matchMedia('(any-pointer:coarse)').matches,idle=()=>{$('zt').textContent='選擇 PDF'};
 addEventListener('paste',e=>{
   if($('pick').hidden)return;e.preventDefault();const fs=[...e.clipboardData?.files||[]],s=fs.find(f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name));
-  if(s)take(s);else fail(touch?'iPad 和 iPhone 不讓網頁讀取拷貝的 PDF。請點上面的「選擇 PDF」，或把檔案拖進來。':fs.length?'貼上的不是 PDF，請拷貝 PDF 檔再試一次。':'沒有收到 PDF 檔，請點上面的「選擇 PDF」。');
+  if(s)take(s);else fail(touch?'iPad 和 iPhone 不讓網頁讀取拷貝的 PDF。請點「選擇 PDF」，或把檔案拖進來。':fs.length?'貼上的不是 PDF，請拷貝 PDF 檔再試一次。':'沒有收到 PDF 檔，請點上面的「選擇 PDF」。');
 });
 $('stop').onclick=()=>{run++;clearInterval(timer);show('pick')};
 $('again').onclick=()=>{if(job?.pu)URL.revokeObjectURL(job.pu);job=file=null;if(url)URL.revokeObjectURL(url);url=null;show('pick')};
 $('share').onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')$('share').hidden=true}};
-const over=v=>{$('zone').classList.toggle('on',v);if(v){$('zt').textContent='放開就開始轉';$('zs').textContent='一次一份 PDF'}else idle()};let out;
+const over=v=>{$('zone').classList.toggle('on',v);if(v){$('zt').textContent='放開就開始轉'}else idle()};let out;
 addEventListener('dragover',e=>{e.preventDefault();clearTimeout(out);if(!$('zone').classList.contains('on'))over(true);out=setTimeout(over,600,false)});
 addEventListener('drop',e=>{e.preventDefault();clearTimeout(out);over(false);const s=e.dataTransfer.files[0];if(s)take(s)});
 try{const k=localStorage.fmt;if(FMT[k])document.querySelector(`[value=${k}]`).checked=true;document.querySelector('fieldset').onchange=()=>{localStorage.fmt=chosen()}}catch{}
