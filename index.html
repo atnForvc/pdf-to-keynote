@@ -4,81 +4,112 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#f1f2f3" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#121315" media="(prefers-color-scheme:dark)">
 <title>PDF 轉 Keynote</title>
+<link rel="preload" href="lib/title.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{--bg:#f4f3f1;--tx:#1d1c1a;--sb:#625f59;--ln:#cbc7c0;--ac:#7a4a22;--pn:#fdfcfa;--on:#fff;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#1c1a18;--tx:#f1ede7;--sb:#aba49a;--ln:#4a453f;--ac:#e0ab7b;--pn:#272421;--on:#1c1a18}}
+/* 畫面的主角是那塊銀幕：PDF 的頁面是唯一的顏色，其他一律黑白灰 */
+@font-face{font-family:Title;src:url(lib/title.woff2) format("woff2");font-weight:500;font-display:swap}
+:root{--bg:#f1f2f3;--up:#fff;--tx:#17181a;--sb:#5b5e63;--ln:#17181a1f;--go:#17181a;--on:#fff;--scr:#17181a;--e:cubic-bezier(.22,1,.36,1);color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#121315;--up:#404347;--tx:#f1f2f3;--sb:#a2a5aa;--ln:#f1f2f324;--go:#f1f2f3;--on:#17181a;--scr:#1d1f21}}
 *{box-sizing:border-box;margin:0}[hidden]{display:none!important}
-body{min-height:100dvh;background:var(--bg);color:var(--tx);font:17px/1.65 "PingFang TC","Noto Sans TC",sans-serif;padding:max(40px,env(safe-area-inset-top)) 28px 40px;display:grid;align-content:center;justify-content:center}
-main{width:min(600px,100vw - 56px)}
-p,label span{text-wrap:pretty}
-h1{font:600 clamp(32px,6vw,46px)/1.25 "Songti TC","Noto Serif TC",serif;margin-bottom:12px}
-p{color:var(--sb);max-width:32em}
-.go{display:block;width:100%;margin-top:28px;padding:17px 22px;border:0;border-radius:6px;background:var(--ac);color:var(--on);font-family:inherit;font-size:18px;font-weight:600;line-height:1.4;text-align:center;cursor:pointer;text-decoration:none}
-.txt{display:inline-block;margin-top:16px;padding:8px 0;border:0;background:none;color:var(--tx);font:inherit;text-decoration:underline;text-underline-offset:5px;text-decoration-color:var(--ln);cursor:pointer}
-:focus-visible{outline:3px solid var(--ac);outline-offset:4px}
-#f{position:absolute;opacity:0;width:1px;height:1px}
-#prev{display:block;width:100%;max-height:44dvh;object-fit:contain;object-position:left;margin-bottom:22px}
-progress{display:block;width:100%;height:6px;margin-top:14px;accent-color:var(--ac)}
-b{font-weight:600;color:var(--tx);overflow-wrap:anywhere}ol{color:var(--sb);padding-left:1.3em;margin-top:22px}
+body{min-height:100dvh;background:var(--bg);color:var(--tx);font:16px/1.6 "PingFang TC","Noto Sans TC",sans-serif;padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));display:grid;align-content:center}
+main{display:grid;gap:32px;width:100%;max-width:680px;margin:auto}
+#show{min-width:0}
+@media(min-width:960px){body{padding-inline:48px}main{max-width:1320px;grid-template-columns:minmax(0,1fr) 368px;gap:56px;align-items:start}}
+h1,h2,#zt{font-family:Title,"Songti TC","Noto Serif TC",serif;font-weight:500}
+h1{font-size:36px;line-height:1.3;margin-bottom:8px}h2{font-size:20px;line-height:1.5;margin:32px 0 4px}
+p{color:var(--sb);text-wrap:pretty}b{font-weight:600;color:var(--tx);overflow-wrap:anywhere}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#zone{position:relative;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:clamp(22px,6vw,44px);margin-top:30px;min-height:232px;padding:28px clamp(20px,6vw,44px);background:var(--pn);border:1px solid var(--ln);border-radius:6px;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:border-color .3s ease-out,background .3s ease-out}
-#zone strong{display:block;font:600 clamp(23px,4.6vw,30px)/1.35 "Songti TC","Noto Serif TC",serif}#zone em{display:block;font-style:normal;color:var(--sb);font-size:16px;line-height:1.6;margin-top:8px;white-space:pre-line}
-#zone svg{width:clamp(84px,20vw,128px);height:auto;overflow:visible}#zone rect,#zone path{stroke:var(--tx);stroke-width:1.5;fill:var(--pn);transition:transform .4s ease-out,fill .3s ease-out}#zone path{fill:none}#zone .ac{fill:var(--ac);stroke:none}
-#zone .p1,#zone .p2{transform-box:fill-box;transform-origin:50% 100%}#zone .p1{transform:rotate(-7deg)}#zone .p2{transform:rotate(-2.5deg)}
-#zone.on{border-color:var(--ac);background:var(--bg)}#zone.on .p1{transform:translateX(-3px) rotate(-12deg)}#zone.on .p2{transform:rotate(-6deg)}
-@media(hover:hover){#zone:hover{border-color:var(--sb)}#zone:hover .p1{transform:rotate(-11deg)}#zone:hover .p2{transform:rotate(-4.5deg)}}#zone:active{border-color:var(--ac)}
-@media(prefers-reduced-motion:reduce){#zone,#zone *{transition:none!important}}
-input:focus-visible+#zone{outline:3px solid var(--ac);outline-offset:4px}
-#err{margin-top:16px;color:var(--tx);border-left:3px solid var(--ac);padding-left:12px}
-fieldset{border:0;padding:0;margin-top:28px}legend{font-weight:600;padding:0;margin-bottom:4px}
-fieldset label{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid var(--ln);cursor:pointer;color:var(--sb);font-size:15px;line-height:1.5}
-fieldset b{display:block;font-size:17px}fieldset input{width:20px;height:20px;margin:3px 0 0;flex:none;accent-color:var(--ac)}
-#pc,dd,td{font-variant-numeric:tabular-nums}
-dl{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0 14px}dt{color:var(--sb);font-size:14px}dd{margin:0;font-weight:600}
-table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5}th{font-weight:400;font-size:14px;color:var(--sb)}
-th,td{text-align:left;vertical-align:top;padding:11px 10px 11px 0;border-bottom:1px solid var(--ln)}th:last-child,td:last-child{text-align:right;padding-right:0;white-space:nowrap}
-td:nth-child(2){white-space:nowrap}#steps small{display:block;text-wrap:balance;color:var(--sb);font-size:14px}#steps b{font-size:16px}#steps tr.wait{color:var(--sb)}#steps tr.wait b{color:var(--sb);font-weight:400}#steps tr.run td:nth-child(2){color:var(--ac);font-weight:600}
-details{margin-top:16px}summary{cursor:pointer;padding:8px 0}details td,details th{padding-block:6px}
-h2{font:600 20px/1.5 "Songti TC","Noto Serif TC",serif;margin:30px 0 6px}.end{margin-top:18px;border-top:1px solid var(--ln)}
-.more{display:flex;flex-wrap:wrap;gap:0 26px}
+#pc,dd,td,#inf,#pn{font-variant-numeric:tabular-nums}
+
+/* 銀幕 */
+#stage{position:relative;aspect-ratio:16/9;background:var(--scr);border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--ln)}
+#view{display:block;width:100%;height:100%;object-fit:contain}
+#f{position:absolute;opacity:0;width:1px;height:1px}
+#zone{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:16px;text-align:center;color:#f1f2f3;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#zone::before{content:"";position:absolute;inset:0;background:#fff;opacity:0;transition:opacity .22s var(--e)}
+#zone>*{position:relative}
+#zt{padding:12px 32px;border-radius:8px;background:#f1f2f3;color:#17181a;font-size:20px;line-height:28px;transition:transform .16s var(--e)}
+#zs{color:#b4b7bb;font-size:15px;transition:color .22s var(--e)}
+#zone:active #zt{transform:scale(.97)}
+#zone.on::before{opacity:1}#zone.on #zs{color:#5b5e63}#zone.on #zt{transform:scale(1.12)}
+:focus-visible{outline:2px solid var(--tx);outline-offset:3px}#f:focus-visible+#zone{outline:2px solid #f1f2f3;outline-offset:-8px;border-radius:12px}
+#strip{display:flex;gap:4px;margin-top:8px;padding:4px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}#strip::-webkit-scrollbar{display:none}
+#strip button{flex:none;height:48px;min-width:32px;padding:0;border:0;border-radius:4px;overflow:hidden;background:var(--ln);cursor:pointer;transition:transform .16s var(--e)}
+#strip button:disabled{cursor:default}#strip img{display:block;height:100%;width:auto}#strip [aria-current]{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--tx)}
+#strip button:not(:disabled):active{transform:scale(.97)}
+#pn{min-height:24px;margin-top:4px;padding-left:4px;font-size:14px}
+
+/* 控制區 */
+section>*{transition:opacity .3s var(--e),transform .3s var(--e)}
+@starting-style{section>*{opacity:0;transform:translateY(8px)}}
+section>:nth-child(2){transition-delay:40ms}section>:nth-child(n+3){transition-delay:80ms}
+fieldset{border:0;padding:0;margin-top:32px;min-width:0}legend{padding:0;margin-bottom:8px;font-weight:600}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:12px;background:var(--ln)}
+.seg label{position:relative}.seg input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.seg span{display:block;padding:10px 4px;border-radius:8px;text-align:center;line-height:24px;transition:background-color .16s var(--e)}
+.seg :checked+span{background:var(--up);font-weight:600}.seg :focus-visible+span{outline:2px solid var(--tx);outline-offset:2px}
+#fd{margin-top:8px;font-size:15px;min-height:48px}
+#err{margin-top:24px;padding:12px 16px;border-radius:8px;background:var(--up);color:var(--tx)}
+.go{display:block;width:100%;margin-top:24px;padding:14px 24px;border-radius:8px;background:var(--go);color:var(--on);font-size:17px;font-weight:600;line-height:24px;text-align:center;text-decoration:none;transition:transform .16s var(--e)}.go:active{transform:scale(.98)}
+.txt{display:inline-block;padding:10px 0;border:0;background:none;color:var(--tx);font:inherit;line-height:24px;text-align:left;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--sb);cursor:pointer}
+.more{display:flex;flex-wrap:wrap;gap:0 24px}.end{margin-top:24px;padding-top:12px;border-top:1px solid var(--ln)}
+ol.do{color:var(--sb);padding-left:20px;margin-top:16px}ol.do li+li{margin-top:4px}
+#work h1{font-size:56px;line-height:64px;margin-bottom:4px}
+dl{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:24px 0 12px}dt{color:var(--sb);font-size:14px}dd{margin:0;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:15px;line-height:24px}th{font-weight:400;font-size:14px;color:var(--sb)}
+th,td{text-align:left;vertical-align:top;padding:8px 8px 8px 0;white-space:nowrap}th:last-child,td:last-child{text-align:right;padding-right:0}#steps td:first-child{white-space:normal}
+#steps small{display:block;color:var(--sb);font-size:14px;line-height:20px;text-wrap:pretty}#steps tr{transition:opacity .22s var(--e)}#steps .wait b,#steps .wait td{color:var(--sb);font-weight:400}#steps .run td{font-weight:600}#steps .run small{font-weight:400}
+details{margin-top:8px}summary{cursor:pointer;padding:10px 0;line-height:24px}details td,details th{padding-block:4px}
+@media(hover:hover) and (pointer:fine){.txt:hover{text-decoration-color:var(--tx)}.seg label:hover span{background:var(--up)}.go:hover{opacity:.9}}
+@media(prefers-reduced-motion:reduce){*,::before{transform:none!important}}
 </style>
 </head>
 <body>
 <main>
-  <section id="pick">
-    <h1>PDF 轉 Keynote</h1>
-    <p>選一份 PDF，轉成可以全螢幕報告的簡報。檔案只在這台裝置上處理，不會上傳。</p>
-    <input id="f" type="file" accept="application/pdf,.pdf"><label id="zone" for="f">
-      <svg viewBox="0 0 96 124" aria-hidden="true"><rect class="p1" x="6" y="6" width="84" height="112" rx="2"/><rect class="p2" x="6" y="6" width="84" height="112" rx="2"/><rect x="6" y="6" width="84" height="112" rx="2"/><path d="M20 26h34M20 84h56M20 94h56M20 104h36"/><rect class="ac" x="20" y="38" width="56" height="32"/></svg>
-      <span><strong id="zt">選擇 PDF</strong><em id="zs"></em></span>
-    </label>
-    <p id="err" role="alert" hidden></p>
-    <fieldset><legend>轉成什麼格式</legend>
-      <label><input type="radio" name="fmt" value="key" checked><span><b>Keynote（.key）</b>原生檔案，打開就能播放</span></label>
-      <label><input type="radio" name="fmt" value="pptx"><span><b>PowerPoint（.pptx）</b>PowerPoint、Google 簡報、Keynote 都能開</span></label>
-      <label><input type="radio" name="fmt" value="zip"><span><b>圖片（.zip）</b>每頁一張圖，可以放進任何軟體</span></label>
-    </fieldset>
-  </section>
-  <section id="work" hidden>
-    <h1>轉換中 <span id="pc">0%</span></h1>
-    <p id="wn"></p><progress id="pg" max="1" value="0" aria-label="整體進度"></progress>
-    <dl><div><dt>已經過</dt><dd id="el">0 秒</dd></div><div><dt>大約還要</dt><dd id="eta">計算中</dd></div><div><dt>目前大小</dt><dd id="sz">0 MB</dd></div></dl>
-    <table><thead><tr><th scope="col">步驟</th><th scope="col">狀態</th><th scope="col">時間</th></tr></thead><tbody id="steps"></tbody></table>
-    <details><summary>每一頁的紀錄</summary><table><thead><tr><th scope="col">頁</th><th scope="col">圖片尺寸</th><th scope="col">大小</th><th scope="col">時間</th></tr></thead><tbody id="log"></tbody></table></details>
-    <p id="live" class="vh" aria-live="polite"></p>
-    <button class="txt" id="stop">取消</button>
-  </section>
-  <section id="done" hidden>
-    <img id="prev" alt="第一頁預覽">
-    <p><b id="nm"></b><br><span id="inf"></span></p>
-    <a class="go" id="dl">下載簡報</a>
-    <div id="how"><ol><li>按「下載簡報」，再選「下載」。</li><li>打開「檔案」App 的「下載項目」，<span id="opn"></span></li></ol>
-      <h2>少幾步的方法：裝一次捷徑</h2>
-      <p>iPad 和 iPhone 的分享選單不會列出 Keynote，裝了捷徑才會多一個「用 Keynote 打開」。</p>
-      <div class="more"><a class="txt" href="open-in-keynote.shortcut" download="用 Keynote 打開.shortcut">安裝捷徑（只要一次）</a><button class="txt" id="share">分享，再選「用 Keynote 打開」</button></div></div>
-    <div class="more end"><button class="txt" id="alt1"></button><button class="txt" id="alt2"></button><button class="txt" id="again">轉另一份</button></div>
-  </section>
+  <div id="show">
+    <div id="stage">
+      <canvas id="view" role="img" hidden></canvas>
+      <input id="f" type="file" accept="application/pdf,.pdf"><label id="zone" for="f"><span id="zt">選擇 PDF</span><span id="zs"></span></label>
+    </div>
+    <div id="strip" hidden></div>
+    <p id="pn" hidden></p>
+  </div>
+  <div>
+    <section id="pick">
+      <h1>PDF 轉 Keynote</h1>
+      <p>每一頁變成一張投影片，打開就能全螢幕報告。檔案只在這台裝置上處理，不會上傳。</p>
+      <p id="err" role="alert" hidden></p>
+      <fieldset><legend>轉成什麼格式</legend>
+        <div class="seg">
+          <label><input type="radio" name="fmt" value="key" checked><span>Keynote</span></label>
+          <label><input type="radio" name="fmt" value="pptx"><span>PowerPoint</span></label>
+          <label><input type="radio" name="fmt" value="zip"><span>圖片</span></label>
+        </div>
+        <p id="fd" aria-live="polite"></p>
+      </fieldset>
+    </section>
+    <section id="work" hidden>
+      <h1 id="pc">0%</h1>
+      <p id="wn"></p><progress class="vh" id="pg" max="1" value="0" aria-label="整體進度"></progress>
+      <dl><div><dt>已經過</dt><dd id="el">0 秒</dd></div><div><dt>大約還要</dt><dd id="eta">計算中</dd></div><div><dt>目前大小</dt><dd id="sz">0 MB</dd></div></dl>
+      <table><thead class="vh"><tr><th scope="col">步驟</th><th scope="col">狀態</th><th scope="col">時間</th></tr></thead><tbody id="steps"></tbody></table>
+      <details><summary>每一頁的紀錄</summary><table><thead><tr><th scope="col">頁</th><th scope="col">圖片尺寸</th><th scope="col">大小</th><th scope="col">時間</th></tr></thead><tbody id="log"></tbody></table></details>
+      <p id="live" class="vh" aria-live="polite"></p>
+      <button class="txt" id="stop">取消</button>
+    </section>
+    <section id="done" hidden>
+      <h1>可以報告了</h1>
+      <p><b id="nm"></b><br><span id="inf"></span></p>
+      <a class="go" id="dl">下載簡報</a>
+      <div id="how"><ol class="do"><li>按「下載簡報」，再選「下載」。</li><li>打開「檔案」App 的「下載項目」，<span id="opn"></span></li></ol>
+        <h2>少幾步的方法：裝一次捷徑</h2>
+        <p>裝了以後，分享選單會多一個「用 Keynote 打開」。</p>
+        <div class="more"><a class="txt" href="open-in-keynote.shortcut" download="用 Keynote 打開.shortcut">安裝捷徑</a><button class="txt" id="share">分享這份簡報</button></div></div>
+      <div class="more end"><button class="txt" id="alt1"></button><button class="txt" id="alt2"></button><button class="txt" id="again">轉另一份</button></div>
+    </section>
+  </div>
 </main>
 <script src="lib/pptxgen.bundle.js"></script>
 <script type="module" src="app.js"></script>
