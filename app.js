@@ -1,6 +1,6 @@
 import * as pdfjs from './lib/pdf.min.mjs';
-import {zip,list,read,crc32} from './zip.js?v=6';
-import {makeKey} from './key.js?v=6';
+import {zip,list,read,crc32} from './zip.js?v=7';
+import {makeKey} from './key.js?v=7';
 pdfjs.GlobalWorkerOptions.workerSrc='./lib/pdf.worker.min.mjs';
 const $=i=>document.getElementById(i),show=n=>{['pick','work','done'].forEach(x=>$(x).hidden=x!==n);scrollTo(0,0)};
 const FMT={key:{t:'application/x-iwork-keynote-sffkey',n:'Keynote'},pptx:{t:'application/vnd.openxmlformats-officedocument.presentationml.presentation',n:'PowerPoint'},zip:{t:'application/zip',n:'圖片壓縮檔'}};
@@ -89,6 +89,9 @@ addEventListener('paste',e=>{
   if($('pick').hidden)return;e.preventDefault();const fs=[...e.clipboardData?.files||[]],s=fs.find(f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name));
   if(s)take(s);else fail(touch?'iPad 和 iPhone 不讓網頁讀取拷貝的 PDF。請點「選擇 PDF」，或把檔案拖進來。':fs.length?'貼上的不是 PDF，請拷貝 PDF 檔再試一次。':'沒有收到 PDF 檔，請點上面的「選擇 PDF」。');
 });
+// 重複下載時換檔名，避免 iPhone 在副檔名後面加數字而打不開
+let got=0;$('sc').onclick=()=>{let n;try{n=localStorage.sc=(+localStorage.sc||0)+1}catch{n=++got}$('sc').download=n>1?`打開簡報-${n}.shortcut`:'打開簡報.shortcut'};
+if(/^ja/.test(navigator.language))$('fa').textContent='「ファイル」的「ダウンロード」';
 $('stop').onclick=()=>{run++;clearInterval(timer);show('pick')};
 $('again').onclick=()=>{if(job?.pu)URL.revokeObjectURL(job.pu);job=file=null;if(url)URL.revokeObjectURL(url);url=null;show('pick')};
 $('share').onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')$('share').hidden=true}};

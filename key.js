@@ -1,5 +1,5 @@
 // 產生原生 Keynote 檔：以 Keynote 自己存的一頁範本為底，複製頁面並換上圖片
-import {zip,list,read} from './zip.js?v=6';
+import {zip,list,read} from './zip.js?v=7';
 const te=new TextEncoder,td=new TextDecoder;
 const cat=a=>{const o=new Uint8Array(a.reduce((s,x)=>s+x.length,0));let p=0;for(const x of a){o.set(x,p);p+=x.length}return o};
 // ---- protobuf ----
